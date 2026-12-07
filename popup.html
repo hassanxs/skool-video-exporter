@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skool Video URL Exporter</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="shared.js" defer></script>
+  <script src="markdown-download.js" defer></script>
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <h1>Skool Video URL Exporter</h1>
+  <p id="status" role="status">Open a Skool classroom or course to scan.</p>
+  <p id="counts" hidden></p>
+  <div class="actions">
+    <button id="start" type="button" disabled>Start scan</button>
+    <button id="stop" type="button" hidden>Stop scan</button>
+    <button id="download" type="button" disabled>Download .txt</button>
+    <button id="download-notes" type="button" disabled>Download Markdown</button>
+  </div>
+  <details id="issues" hidden>
+    <summary id="issues-label"></summary>
+    <ul id="issues-list"></ul>
+  </details>
+</body>
+</html>

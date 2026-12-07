@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Skool Video URL Exporter",
+  "version": "1.1.0",
+  "description": "Export Skool Classroom video links and save text-only lessons as Markdown.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": { "service_worker": "worker.js" },
+  "action": {
+    "default_title": "Skool Video URL Exporter",
+    "default_popup": "popup.html"
+  }
+}

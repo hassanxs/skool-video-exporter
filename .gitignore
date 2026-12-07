@@ -1,0 +1,5 @@
+# Local export files and extension signing keys
+/skool-video-urls*.txt
+/skool-lesson-notes.zip
+/downloads/
+*.pem

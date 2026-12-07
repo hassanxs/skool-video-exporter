@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light dark;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+body {
+  box-sizing: border-box;
+  width: 340px;
+  margin: 0;
+  padding: 18px;
+}
+
+h1 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+
+p {
+  margin: 0 0 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+button {
+  border: 1px solid color-mix(in srgb, CanvasText 30%, Canvas);
+  border-radius: 6px;
+  background: Canvas;
+  color: CanvasText;
+  cursor: pointer;
+  font: inherit;
+  padding: 6px 10px;
+}
+
+#start:not(:disabled) {
+  background: #15634c;
+  border-color: #15634c;
+  color: white;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: .5;
+}
+
+details {
+  margin-top: 10px;
+}
+
+ul {
+  max-height: 180px;
+  overflow: auto;
+  margin-bottom: 0;
+  padding-left: 20px;
+}
