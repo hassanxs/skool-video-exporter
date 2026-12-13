@@ -1,6 +1,6 @@
 importScripts("shared.js");
 
-const { route, matchesTask, playlist, loomVideo, line } = skoolExport;
+const { route, classroomRoute, matchesScanTask, playlist, loomVideo, ezyMp4, line } = skoolExport;
 const operations = new Map();
 const key = (tabId) => `skool-job-${tabId}`;
 
@@ -25,8 +25,11 @@ function serialize(tabId, operation) {
 
 function status(job) {
   if (!job) return null;
-  const { state, message, entries, notes, visited, planned, issues, withoutVideo } = job;
-  return { state, message, count: entries.length, noteCount: notes.length, visited, planned, issues, withoutVideo };
+  const { state, platform, message, entries, notes, visited, planned, issues, withoutVideo, missingVideoCount = 0 } = job;
+  return {
+    state, platform, message, count: entries.length - missingVideoCount, missingVideoCount,
+    noteCount: notes.length, visited, planned, issues, withoutVideo
+  };
 }
 
 async function stop(tabId, job, message) {
@@ -38,9 +41,10 @@ async function stop(tabId, job, message) {
 
 async function inject(tabId, job) {
   try {
+    const parser = job.platform === "ezycourse" ? "ezycourse.js" : "classroom.js";
     await chrome.scripting.executeScript({
       target: { tabId },
-      files: ["shared.js", "lesson-notes.js", "classroom.js"]
+      files: ["shared.js", "lesson-notes.js", "scan-runner.js", parser]
     });
     const reply = await chrome.tabs.sendMessage(tabId, {
       type: "scan",
@@ -68,7 +72,7 @@ async function advance(tabId, job, url) {
   }
   await save(tabId, job);
   if (!task) return;
-  if (matchesTask(url, task) && (!task.card || route(url)?.course === "")) {
+  if (matchesScanTask(url, task) && (!task.card || route(url)?.course === "")) {
     const tab = await chrome.tabs.get(tabId);
     if (tab.status === "complete") await inject(tabId, job);
     return;
@@ -91,19 +95,25 @@ async function result(tabId, job, update, current) {
   }
   const sources = new Map();
   for (const entry of update.entries || []) {
-    const stream = playlist(entry.url) || loomVideo(entry.url);
+    const stream = job.platform === "ezycourse" ? ezyMp4(entry.url) : playlist(entry.url) || loomVideo(entry.url);
     const title = line(entry.title);
     if (stream && title) sources.set(stream.key, { url: stream.url, title });
   }
   job.entries.push(...sources.values());
+  if (job.platform === "ezycourse" && task.lessonType === "video" && !sources.size) {
+    const issue = line(update.videoIssue) || "The 720p MP4 could not be verified.";
+    job.entries.push({ title: task.title, issue });
+    job.missingVideoCount = (job.missingVideoCount || 0) + 1;
+  }
   if (update.note?.title && typeof update.note.markdown === "string") {
     job.notes.push({ title: line(update.note.title), markdown: update.note.markdown });
   }
   const tasks = (update.tasks || []).filter((next) => {
-    const target = route(next.url);
+    const target = classroomRoute(next.url);
     return target?.classroom === job.classroom &&
+      target.platform === (job.platform || "skool") &&
       (task.kind === "index" && next.kind === "course" ||
-       task.kind === "course" && next.kind === "lesson" && target.course === route(current)?.course);
+       task.kind === "course" && next.kind === "lesson" && target.course === classroomRoute(current)?.course);
   });
   job.planned += tasks.filter((next) => next.kind === "lesson").length;
   job.queue.unshift(...tasks);
@@ -112,7 +122,7 @@ async function result(tabId, job, update, current) {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const fromPopup = sender.url === chrome.runtime.getURL("popup.html");
-  if (!fromPopup && (sender.frameId !== 0 || !route(sender.url))) return;
+  if (!fromPopup && (sender.frameId !== 0 || !classroomRoute(sender.url))) return;
   const tabId = fromPopup ? message.tabId : sender.tab?.id;
   if (!Number.isInteger(tabId)) return;
 
@@ -127,11 +137,12 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       }
       if (message.type === "start" && job?.state !== "running") {
         const tab = await chrome.tabs.get(tabId);
-        const current = route(tab.url);
-        if (!current) throw new Error("Open a Skool Classroom page in this tab.");
+        const current = classroomRoute(tab.url);
+        if (!current) throw new Error("Open a Skool Classroom or an EzyCourse course in this tab.");
         job = {
           id: crypto.randomUUID(), step: 0, state: "running", classroom: current.classroom,
-          queue: [{ kind: current.course ? "course" : "index", url: current.url }],
+          platform: current.platform,
+          queue: [{ kind: current.course ? "course" : "index", url: current.url, platform: current.platform }],
           message: "", entries: [], notes: [], issues: [], visited: 0, planned: 0, withoutVideo: 0
         };
         await advance(tabId, job, tab.url);
@@ -140,7 +151,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     }
     if (job?.state !== "running" || job.id !== message.id || job.step !== message.step) return false;
     const tab = await chrome.tabs.get(tabId);
-    if (!matchesTask(tab.url, job.queue[0])) {
+    if (!matchesScanTask(tab.url, job.queue[0])) {
       await stop(tabId, job, "The classroom moved to an unexpected page. Captured URLs are ready to export.");
       return false;
     }
@@ -161,9 +172,9 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
     if (job?.state !== "running") return;
     const tab = await chrome.tabs.get(tabId);
     if (tab.status !== "complete") return;
-    const current = route(tab.url);
+    const current = classroomRoute(tab.url);
     const task = job.queue[0];
-    if (matchesTask(tab.url, task)) {
+    if (matchesScanTask(tab.url, task)) {
       await inject(tabId, job);
     } else if (current?.classroom === job.classroom) {
       await stop(tabId, job, "The classroom moved to an unexpected page. Captured URLs are ready to export.");

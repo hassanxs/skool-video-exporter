@@ -27,6 +27,32 @@
     return task.kind !== "lesson" || task.click || actual.lesson === target.lesson;
   }
 
+  function ezyRoute(value) {
+    if (!value) return null;
+    try {
+      const url = new URL(value);
+      if (url.protocol !== "https:" || url.username || url.password) return null;
+      const path = url.pathname.replace(/\/+$/, "");
+      const match = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?student\/courses\/(\d+)\/watch$/i.exec(path);
+      if (!match) return null;
+      url.hash = "";
+      return { platform: "ezycourse", classroom: url.origin + path, course: match[1], url: url.href };
+    } catch {
+      return null;
+    }
+  }
+
+  function classroomRoute(value) {
+    const skool = route(value);
+    return skool ? { ...skool, platform: "skool" } : ezyRoute(value);
+  }
+
+  function matchesScanTask(value, task) {
+    if (task.platform !== "ezycourse") return matchesTask(value, task);
+    const target = ezyRoute(task.url);
+    return Boolean(target && ezyRoute(value)?.classroom === target.classroom);
+  }
+
   function playlist(value) {
     if (!value) return null;
     try {
@@ -53,7 +79,41 @@
     }
   }
 
+  const bunnyHost = "vz-[a-z0-9-]+\\.b-cdn\\.net";
+  const bunnyVideoId = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
+  const bunnyMp4Pattern = new RegExp(`^https://${bunnyHost}/${bunnyVideoId}/play_720p\\.mp4$`, "i");
+  const bunnyEmbedPattern = new RegExp(`https://(?:iframe|player)\\.mediadelivery\\.net/embed/(\\d+)/(${bunnyVideoId})`, "gi");
+
+  function ezyMp4(value) {
+    return bunnyMp4Pattern.test(value) ? { url: value, key: value } : null;
+  }
+
+  function decodeVideoUrls(html) {
+    return html.replace(/\\u(002f|003a)|\\\//gi, (match, code) =>
+      code?.toLowerCase() === "003a" ? ":" : "/");
+  }
+
+  function ezyBunnyPlayers(html) {
+    const players = new Map();
+    for (const [, library, id] of decodeVideoUrls(html).matchAll(bunnyEmbedPattern)) {
+      players.set(`${library}/${id.toLowerCase()}`, { library, id: id.toLowerCase() });
+    }
+    return [...players.values()];
+  }
+
+  function ezyMp4Candidates(html) {
+    const captions = new RegExp(`(https://${bunnyHost}/(${bunnyVideoId}))/captions/[a-z0-9_-]+\\.vtt\\b`, "gi");
+    const candidates = new Map();
+    for (const [, base, id] of decodeVideoUrls(html).matchAll(captions)) {
+      const url = `${base}/play_720p.mp4`;
+      candidates.set(url, { id: id.toLowerCase(), url });
+    }
+    return [...candidates.values()];
+  }
+
   const line = (value) => String(value || "").replace(/\s+/g, " ").trim();
 
-  globalThis.skoolExport = { route, matchesTask, playlist, loomVideo, line };
+  globalThis.skoolExport = {
+    route, classroomRoute, matchesTask, matchesScanTask, playlist, loomVideo, ezyBunnyPlayers, ezyMp4, ezyMp4Candidates, line
+  };
 })();

@@ -73,9 +73,10 @@
     return rendered;
   }
 
-  function collectLessonNote(title) {
-    const bodies = [...document.querySelectorAll('.skool-editor2[contenteditable="false"], .tiptap.ProseMirror[contenteditable="false"]')];
-    const body = bodies
+  function collectLessonNote(title, bodies = document.querySelectorAll(
+    '.skool-editor2[contenteditable="false"], .tiptap.ProseMirror[contenteditable="false"]'
+  )) {
+    const body = [...bodies]
       .filter((node) => node.getClientRects().length && !node.closest('aside, nav, header, footer, [role="dialog"]'))
       .map((node) => children(node).trim())
       .filter(Boolean)

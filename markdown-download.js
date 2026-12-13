@@ -25,15 +25,14 @@
     return (crc ^ 0xffffffff) >>> 0;
   }
 
-  // A stored ZIP keeps multiple notes in one browser download without extra permissions.
-  function zipNotes(files) {
+  function zipFiles(files, type = "application/zip") {
     const local = [];
     const directory = [];
     let offset = 0;
     let directoryLength = 0;
     for (const file of files) {
       const name = fileEncoder.encode(file.name);
-      const data = fileEncoder.encode(file.markdown);
+      const data = fileEncoder.encode(file.text);
       const crc = crc32(data);
 
       const header = new DataView(new ArrayBuffer(30));
@@ -63,17 +62,19 @@
     end.setUint16(10, files.length, true);
     end.setUint32(12, directoryLength, true);
     end.setUint32(16, offset, true);
-    return new Blob([...local, ...directory, end.buffer], { type: "application/zip" });
+    return new Blob([...local, ...directory, end.buffer], { type });
   }
 
-  function markdownDownload(notes) {
+  function markdownDownload(notes, prefix = "skool") {
     const files = noteFiles(notes);
     if (files.length === 1) {
       const [{ name, markdown }] = files;
       return { name, blob: new Blob([markdown], { type: "text/markdown;charset=utf-8" }) };
     }
-    return { name: "skool-lesson-notes.zip", blob: zipNotes(files) };
+    const archive = files.map(({ name, markdown }) => ({ name, text: markdown }));
+    return { name: `${prefix}-lesson-notes.zip`, blob: zipFiles(archive) };
   }
 
   globalThis.markdownDownload = markdownDownload;
+  globalThis.zipFiles = zipFiles;
 })();

@@ -2,7 +2,7 @@
   if (globalThis.skoolClassroomLoaded) return;
   globalThis.skoolClassroomLoaded = true;
 
-  const { route, matchesTask, playlist, loomVideo, line } = skoolExport;
+  const { route, playlist, loomVideo, line } = skoolExport;
   const sidebarSelector = 'aside, nav, [role="navigation"], [class*="CourseSidebar" i], [class*="ClassroomSidebar" i], [class*="CourseNavigation" i], [class*="ModuleList" i]';
   const playerSelector = "mux-player, mux-video, video";
   const headingSelector = 'h1, h2, h3, [role="heading"], [class*="PageTitle" i], [class*="LessonTitle" i]';
@@ -12,7 +12,6 @@
   const sidebarRowSelector = 'a[href], summary, button, [role="button"], [tabindex], [aria-expanded], li, div, span';
   const excludedArea = 'header, footer, nav, aside, [role="dialog"], [role="navigation"]';
   const sortable = '[aria-roledescription="sortable"][aria-describedby^="DndDescribedBy-"]';
-  let currentRun;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const titleOf = (element) => line(element?.innerText || element?.textContent);
@@ -566,35 +565,9 @@
       const video = loomVideo(url);
       if (video) found.set(video.key, { url: video.url, title: task.title || title });
     }
-    const empty = !found.size && !issues.length;
-    const mediaInBody = [...document.querySelectorAll(".skool-editor2 :is(video, iframe)")].some(visible);
-    const note = empty && !embedded.length && !mediaInBody ? collectLessonNote(task.title || title) : null;
-    return { entries: [...found.values()], issues, note, withoutVideo: empty && !note };
+    const note = collectLessonNote(task.title || title);
+    return { entries: [...found.values()], issues, note, withoutVideo: !found.size && !issues.length && !note };
   }
 
-  chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id !== chrome.runtime.id) return;
-    if (message.type === "cancel" && currentRun?.id === message.id) currentRun.controller.abort();
-    if (message.type !== "scan") return;
-    if (!matchesTask(location.href, message.task)) return;
-    respond({ accepted: true });
-    if (currentRun?.id === message.id && currentRun.step === message.step) return;
-    currentRun?.controller.abort();
-    const controller = new AbortController();
-    const { signal } = controller;
-    const { id, step, task } = message;
-    currentRun = { id, step, controller };
-    const send = (type, data) => chrome.runtime.sendMessage({ type, id, step, ...data });
-    (async () => {
-      let result;
-      try {
-        if (task.kind === "index") result = await planCourses(task, signal);
-        if (task.kind === "course") result = await planLessons(task, signal);
-        if (task.kind === "lesson") result = await captureLesson(task, signal, send);
-      } catch {
-        result = { issues: [`${task.title || "Classroom"} — page could not be read`] };
-      }
-      if (!signal.aborted) await send("result", result);
-    })().catch(() => {});
-  });
+  registerClassroomScanner({ index: planCourses, course: planLessons, lesson: captureLesson });
 })();
